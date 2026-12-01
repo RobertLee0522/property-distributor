@@ -692,6 +692,7 @@ export default function Home() {
     "ready",
   );
   const [updatedAt, setUpdatedAt] = useState("2026/08/07 14:30");
+  const [marketStaleDays, setMarketStaleDays] = useState(0);
   const [tradeLog, setTradeLog] = useState<TradeRecord[]>([]);
   const [tradeLogReady, setTradeLogReady] = useState(false);
   const [tradeDraft, setTradeDraft] = useState<TradeDraft>(EMPTY_TRADE_DRAFT);
@@ -761,6 +762,12 @@ export default function Home() {
               minute: "2-digit",
             })
           : "剛剛",
+      );
+      const parsedUpdatedAt = Date.parse(payload.updatedAt ?? "");
+      setMarketStaleDays(
+        Number.isFinite(parsedUpdatedAt)
+          ? Math.floor((Date.now() - parsedUpdatedAt) / 86_400_000)
+          : 0,
       );
       setMarketStatus("live");
     } catch {
@@ -1132,6 +1139,9 @@ export default function Home() {
   };
 
   const todayIsoDay = getTodayIsoDay();
+  // 正常週末加連假頂多停四、五天；超過 7 天代表排程沒在跑（例如被 GitHub 停用），
+  // 要讓使用者看得出來，不能繼續亮綠燈。
+  const marketIsStale = marketStaleDays >= 7;
 
   const uploadTradeLog = async () => {
     const key = syncKey.trim();
@@ -1304,9 +1314,13 @@ export default function Home() {
         </a>
         <div className="market-pill" title={`行情更新：${updatedAt}`}>
           <span
-            className={`status-dot ${marketStatus === "fallback" ? "is-muted" : ""}`}
+            className={`status-dot ${marketStatus === "fallback" || marketIsStale ? "is-muted" : ""}`}
           />
-          {marketStatus === "fallback" ? "使用預設行情" : `行情 ${updatedAt}`}
+          {marketStatus === "fallback"
+            ? "使用預設行情"
+            : marketIsStale
+              ? `行情 ${updatedAt}（已 ${marketStaleDays} 天未更新）`
+              : `行情 ${updatedAt}`}
         </div>
       </header>
 

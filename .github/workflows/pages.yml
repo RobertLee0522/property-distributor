@@ -55,3 +55,17 @@ jobs:
       - name: 發布網站
         id: deployment
         uses: actions/deploy-pages@v4
+
+  # 公開 repo 連續 60 天沒有 commit，GitHub 會自動停用排程 workflow（2026-11-16
+  # 就因此停止更新行情）。每次排程執行時重新啟用自己，就不必靠有人 commit 來續命。
+  # 獨立成一個 job，發布失敗時也照樣會續命。
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: 重新啟用排程，避免被 GitHub 判定閒置
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/pages.yml/enable"
