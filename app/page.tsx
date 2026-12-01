@@ -354,7 +354,11 @@ const decimal = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 3 });
 const MONTH_LABELS = Array.from({ length: 12 }, (_, index) => `${index + 1}月`);
 
 function parseNumericInput(value: string) {
-  const parsed = Number(value.replace(/,/g, ""));
+  // 注音輸入法常會打出全形數字（１２３．５），先轉回半形再解析。
+  const halfWidth = value.replace(/[０-９．，]/g, (char) =>
+    String.fromCharCode(char.charCodeAt(0) - 0xfee0),
+  );
+  const parsed = Number(halfWidth.replace(/,/g, ""));
   return Number.isFinite(parsed) ? Math.max(parsed, 0) : 0;
 }
 
@@ -1076,6 +1080,12 @@ export default function Home() {
     syncForAssets(assets.filter((asset) => asset.code !== code));
   };
 
+  // 選單沒動過時 state 是空字串，但畫面會顯示第一檔；送出時必須用畫面上看到的
+  // 那一檔，否則使用者明明「選好了」卻被擋下，第一檔更是怎麼點都選不到。
+  const tradeAssetCode = assets.some((asset) => asset.code === tradeDraft.assetCode)
+    ? tradeDraft.assetCode
+    : (assets[0]?.code ?? "");
+
   const updateTradeDraft = (field: keyof TradeDraft, value: string) => {
     setTradeDraft((current) => ({ ...current, [field]: value }));
     setTradeError("");
@@ -1088,15 +1098,24 @@ export default function Home() {
     const totalCost = parseNumericInput(tradeDraft.totalCost);
     const totalShares = lots * 1000 + oddShares;
 
-    if (!tradeDraft.assetCode || !tradeDraft.date || totalShares <= 0 || totalCost <= 0) {
-      setTradeError("請選擇標的、填寫日期，並輸入大於 0 的股數與總成本");
+    const problem = !tradeAssetCode
+      ? "請先在上方投資組合加入至少一檔標的"
+      : !tradeDraft.date
+        ? "請選擇買進日期"
+        : totalShares <= 0
+          ? "請輸入張數或股數"
+          : totalCost <= 0
+            ? "請輸入總成本"
+            : "";
+    if (problem) {
+      setTradeError(problem);
       return;
     }
 
     setTradeLog((current) => [
       {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        assetCode: tradeDraft.assetCode,
+        assetCode: tradeAssetCode,
         date: tradeDraft.date,
         lots,
         oddShares,
@@ -1700,11 +1719,7 @@ export default function Home() {
           <label>
             <span>標的</span>
             <select
-              value={
-                assets.some((asset) => asset.code === tradeDraft.assetCode)
-                  ? tradeDraft.assetCode
-                  : (assets[0]?.code ?? "")
-              }
+              value={tradeAssetCode}
               onChange={(event) => updateTradeDraft("assetCode", event.target.value)}
               aria-label="交易紀錄標的"
             >
