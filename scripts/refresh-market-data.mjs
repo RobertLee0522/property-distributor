@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { attachExDates } from "./ex-dividend-matching.mjs";
+import { pickLivePrice } from "./quote-price.mjs";
 
 const outputPath = path.resolve(
   process.env.MARKET_DATA_OUTPUT || "public/market-data.json",
@@ -51,7 +52,7 @@ async function fetchQuote(target) {
   const quote = payload.msgArray?.[0];
   if (!quote) throw new Error(`${target.code}: missing quote`);
 
-  const price = toNumber(quote.z) ?? toNumber(quote.pz) ?? toNumber(quote.y);
+  const price = pickLivePrice(quote);
   if (!price) throw new Error(`${target.code}: missing price`);
 
   return {

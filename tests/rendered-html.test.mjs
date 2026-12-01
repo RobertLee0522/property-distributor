@@ -286,6 +286,27 @@ test("cash flow calendar offers budget vs actual-holdings tabs", async () => {
   assert.equal(monthGrids.length, 1, "同時只該有一組月曆");
 });
 
+test("live price falls back to the order book, not yesterday's close", async () => {
+  const { pickLivePrice } = await import(
+    new URL("../scripts/quote-price.mjs", import.meta.url).href
+  );
+
+  // 2026-12-01 11:51 實際抓到的 0050：盤中成交價欄位是 "-"，昨收 96.9，
+  // 但買一已經到 98.25。退回昨收會顯示錯的價格、漲跌 0%。
+  const noRecentTrade = {
+    z: "-",
+    pz: "-",
+    y: "96.9000",
+    b: "98.2500_98.2000_98.1500_98.1000_98.0500_",
+    a: "98.3000_98.3500_98.4000_98.4500_98.5000_",
+  };
+  assert.equal(pickLivePrice(noRecentTrade), 98.25);
+
+  assert.equal(pickLivePrice({ ...noRecentTrade, z: "98.3000" }), 98.3, "有成交價就用成交價");
+  assert.equal(pickLivePrice({ ...noRecentTrade, b: "-" }), 98.3, "沒有買價就用賣價");
+  assert.equal(pickLivePrice({ ...noRecentTrade, b: "-", a: "-" }), 96.9, "都沒有才退回昨收");
+});
+
 test("ex-dividend dates are matched back to the right payment", async () => {
   const { attachExDates } = await import(
     new URL("../scripts/ex-dividend-matching.mjs", import.meta.url).href
